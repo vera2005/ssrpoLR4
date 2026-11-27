@@ -5,6 +5,9 @@
 namespace { const std::string DEFAULT_FILE = "requests.data"; }
 Application::Application(const IOutput& out, RequestJournal1& journal)
     : _out(out), _journal(journal) {}
+void Application::run() {
+    performCommand(_last_args);
+}
 bool Application::performCommand(const std::vector<std::string>& args) {
     assert(!args.empty());
     const std::string& c = args[0];
@@ -31,13 +34,14 @@ bool Application::add(const std::vector<std::string>& args) {
     else return error("unknown size '" + args[2] + "'");
     const Priority pr = (args.size() == 4 && args[3] == "emergency")
         ? Priority::Emergency : Priority::Normal;
+    std::lock_guard<std::mutex> lock(_mutex);
     _pending.push_back(Pending{Ship(type, size), pr, std::chrono::system_clock::now()});
     _out.Output("Request registered");
     return true;
 }
 bool Application::work(const std::vector<std::string>& args) {
     if (args.size() != 1) return error("usage: work");
-    // НОВАЯ ФУНКЦИОНАЛЬНОСТЬ: экстренные запросы обрабатываются первыми.
+    std::lock_guard<std::mutex> lock(_mutex);
     std::stable_sort(_pending.begin(), _pending.end(),
         [](const Pending& a, const Pending& b) {
             return a.priority == Priority::Emergency && b.priority == Priority::Normal;
@@ -60,6 +64,7 @@ bool Application::view(const std::vector<std::string>& args) {
 }
 bool Application::clean(const std::vector<std::string>& args) {
     if (args.size() != 1) return error("usage: clean");
+    std::lock_guard<std::mutex> lock(_mutex);
     _journal.clean();
     _pending.clear();
     _out.Output("Collection cleaned");

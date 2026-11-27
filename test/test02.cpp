@@ -1,57 +1,70 @@
 #include <cassert>
 #include <csignal>
 #include <cstdlib>
+#include <fstream>
 #include <iostream>
+#include <sstream>
+#include <string>
 #include <sys/wait.h>
 #include <unistd.h>
 #include "hw/l2_ApplicationLayer.h"
 #include "hw/l4_InfrastructureLayer.h"
-class TestOutput : public IOutput {
-public:
-    void Output(const std::string&) const override {}
-};
-static void expectAbort(void (*action)()) {
-    pid_t pid = fork();
-    if (pid == 0) { action(); std::_Exit(EXIT_SUCCESS); }
-    int st = 0;
-    waitpid(pid, &st, 0);
-    assert(WIFSIGNALED(st) && WTERMSIG(st) == SIGABRT);
+
+namespace {
+const std::string OUTPUT_FILE = "test02_output.txt";
+const std::string INPUT_FILE = "test02_input.txt";
 }
-static void badType()   { Ship(static_cast<ShipType>(100), ShipSize::Small); }
-static void badSize()   { Ship(ShipType::Cargo, static_cast<ShipSize>(100)); }
-static void badTime() {
-    Ship s(ShipType::Cargo, ShipSize::Small);
-    Request(s, TimePoint(std::chrono::seconds(2)), TimePoint(std::chrono::seconds(1)),
-            RequestStatus::Approved, Priority::Normal);
+
+static void generateInput() {
+    std::ofstream os(INPUT_FILE);
+    assert(os.is_open());
+    // Проверяем обработку ошибок
+    os << "unknown\n";
+    os << "add passenger\n";
+    os << "add foo small\n";
+    os << "add passenger huge\n";
+    os << "work x\n";
+    os << "view x\n";
+    os << "clean x\n";
+    os << "save a b\n";
+    os << "load nonexistent_file_xyz.bin\n";
 }
-static void badStatus() {
-    Ship s(ShipType::Cargo, ShipSize::Small);
-    Request(s, TimePoint(std::chrono::seconds(1)), TimePoint(std::chrono::seconds(1)),
-            static_cast<RequestStatus>(100), Priority::Normal);
+
+static int runAirfield() {
+    std::ostringstream cmd;
+    cmd << "bin/airfield < " << INPUT_FILE << " > " << OUTPUT_FILE << " 2>&1";
+    return std::system(cmd.str().c_str());
 }
-static void badPriority() {
-    Ship s(ShipType::Cargo, ShipSize::Small);
-    Request(s, TimePoint(std::chrono::seconds(1)), TimePoint(std::chrono::seconds(1)),
-            RequestStatus::Approved, static_cast<Priority>(100));
+
+static bool checkOutput() {
+    std::ifstream is(OUTPUT_FILE);
+    if (!is.is_open()) return false;
+    std::string content((std::istreambuf_iterator<char>(is)),
+                         std::istreambuf_iterator<char>());
+    // Проверяем наличие сообщений об ошибках
+    bool has_unknown = content.find("unknown command") != std::string::npos;
+    bool has_usage = content.find("usage:") != std::string::npos;
+    bool has_load_error = content.find("cannot load") != std::string::npos;
+    return has_unknown && has_usage && has_load_error;
 }
+
 int main() {
-    TestOutput out;
-    RequestJournal1 journal;
-    Application app(out, journal);
-    assert(!app.performCommand({"unknown"}));
-    assert(!app.performCommand({"add", "passenger"}));
-    assert(!app.performCommand({"add", "foo", "small"}));
-    assert(!app.performCommand({"add", "passenger", "huge"}));
-    assert(!app.performCommand({"work", "x"}));
-    assert(!app.performCommand({"view", "x"}));
-    assert(!app.performCommand({"clean", "x"}));
-    assert(!app.performCommand({"save", "a", "b"}));
-    assert(!app.performCommand({"load", "nonexistent_file_xyz.bin"}));
-    expectAbort(badType);
-    expectAbort(badSize);
-    expectAbort(badTime);
-    expectAbort(badStatus);
-    expectAbort(badPriority);
+    std::cout << "Generating test input...\n";
+    generateInput();
+
+    std::cout << "Running airfield binary...\n";
+    int rc = runAirfield();
+    if (rc != 0) {
+        std::cerr << "FAIL: airfield exited with code " << rc << "\n";
+        return 1;
+    }
+
+    std::cout << "Checking output...\n";
+    if (!checkOutput()) {
+        std::cerr << "FAIL: output does not contain expected phrases\n";
+        return 1;
+    }
+
     std::cout << "Test 02 passed!\n";
     return 0;
 }

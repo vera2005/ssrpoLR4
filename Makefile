@@ -1,7 +1,7 @@
 CXX = g++
-CXXFLAGS = -std=c++17 -Wall -Wextra -Wpedantic -Iinclude
+CXXFLAGS = -std=c++17 -pthread -Wall -Wextra -Wpedantic -Werror -Iinclude
 COVFLAGS = $(CXXFLAGS) --coverage
-LDFLAGS = --coverage
+LDFLAGS = --coverage -pthread
 
 SRC = src
 BUILD = build

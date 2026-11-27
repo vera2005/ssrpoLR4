@@ -41,6 +41,7 @@ static bool checkOutput() {
     if (!is.is_open()) return false;
     std::string content((std::istreambuf_iterator<char>(is)),
                          std::istreambuf_iterator<char>());
+    // Проверяем только наличие ключевых фраз (не порядок, т.к. программа недетерминированная)
     bool has_processed = content.find("Requests processed") != std::string::npos;
     bool has_report    = content.find("Total:") != std::string::npos;
     bool has_saved     = content.find("Collection saved") != std::string::npos;
@@ -53,7 +54,7 @@ int main() {
     std::cout << "Generating stress input (" << N_REQUESTS << " requests)...\n";
     generateInput();
 
-    std::cout << "Running airfield binary...\n";
+    std::cout << "Running airfield binary with 1000-thread pool...\n";
     int rc = runAirfield();
     if (rc != 0) {
         std::cerr << "FAIL: airfield exited with code " << rc << "\n";

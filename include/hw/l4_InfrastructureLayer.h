@@ -3,6 +3,7 @@
 #include "hw/l3_DomainLayer.h"
 #include <string>
 #include <vector>
+#include <mutex>
 class IRequestJournal {
 public:
     virtual ~IRequestJournal() = default;
@@ -23,6 +24,7 @@ public:
 private:
     bool checkInvariant() const;
     std::vector<Request> _requests;
+    mutable std::mutex _mutex;
 };
 class IReportSystem {
 public:

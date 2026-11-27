@@ -4,20 +4,28 @@
 #include <sstream>
 RequestJournal1::RequestJournal1() { assert(checkInvariant()); }
 void RequestJournal1::addRequest(const Request& request) {
+    std::lock_guard<std::mutex> lock(_mutex);
     _requests.push_back(request);
     assert(checkInvariant());
 }
-const std::vector<Request>& RequestJournal1::getInfo() const { return _requests; }
-void RequestJournal1::clean() { _requests.clear(); }
+const std::vector<Request>& RequestJournal1::getInfo() const {
+    std::lock_guard<std::mutex> lock(_mutex);
+    return _requests;
+}
+void RequestJournal1::clean() {
+    std::lock_guard<std::mutex> lock(_mutex);
+    _requests.clear();
+}
 bool RequestJournal1::checkInvariant() const {
     for (const Request& r : _requests)
         if (r.getResponseTime() < r.getRequestTime()) return false;
     return true;
 }
 bool RequestJournal1::loadCollection(const std::string& file_name) {
+    std::lock_guard<std::mutex> lock(_mutex);
     std::ifstream is(file_name);
     if (!is) return false;
-    clean();
+    _requests.clear();
     std::string line;
     while (std::getline(is, line)) {
         std::istringstream ls(line);
@@ -33,6 +41,7 @@ bool RequestJournal1::loadCollection(const std::string& file_name) {
     return true;
 }
 bool RequestJournal1::saveCollection(const std::string& file_name) const {
+    std::lock_guard<std::mutex> lock(_mutex);
     std::ofstream os(file_name);
     if (!os) return false;
     for (const Request& r : _requests) {
